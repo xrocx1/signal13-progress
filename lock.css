@@ -1,0 +1,62 @@
+/* The gate uses the existing journal palette. No network assets are needed. */
+[hidden] { display: none !important; }
+#unlock-screen {
+  min-height: 100vh;
+  min-height: 100svh;
+  width: 100%;
+  display: grid;
+  place-items: center;
+  padding: clamp(20px, 5vw, 56px);
+  background-color: var(--bg);
+  background-image:
+    linear-gradient(90deg, #25322d65 1px, transparent 1px),
+    linear-gradient(#25322d65 1px, transparent 1px);
+  background-size: 32px 32px;
+}
+.gate-card {
+  width: min(100%, 29rem);
+  background: var(--deep);
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--accent);
+  padding: clamp(22px, 4vw, 40px);
+}
+.gate-kicker {
+  display: flex;
+  gap: .65rem;
+  align-items: center;
+  color: var(--accent);
+  font: 600 .7rem/1.5 var(--mono);
+  text-transform: uppercase;
+  letter-spacing: .11em;
+}
+.gate-glyph { width: 24px; height: 5px; background: repeating-linear-gradient(115deg, var(--accent) 0 2px, transparent 2px 5px); }
+#gate-title { margin: 1.15rem 0 .65rem; font-size: clamp(2.35rem, 5.2vw, 3.5rem); letter-spacing: -.055em; }
+.gate-lead { color: var(--soft); line-height: 1.55; }
+#unlock-form { display: grid; gap: .65rem; margin-top: 1.55rem; }
+.gate-label { color: var(--ink); font-size: .95rem; font-weight: 650; }
+#unlock-password {
+  width: 100%; min-width: 0; min-height: 48px;
+  color: var(--ink); background: var(--panel); border: 1px solid var(--line);
+  border-radius: 4px; padding: .6rem .8rem; font-size: 1rem;
+}
+.gate-remember { display: flex; align-items: center; gap: .65rem; min-height: 44px; cursor: pointer; color: var(--soft); font-size: .88rem; line-height: 1.4; }
+#unlock-remember { width: 18px; height: 18px; margin: 0; flex: 0 0 auto; accent-color: var(--accent); }
+#unlock-submit {
+  display: flex; align-items: center; justify-content: space-between; gap: .6rem; min-height: 48px;
+  padding: .65rem 1rem; border: 1px solid transparent; border-radius: 4px;
+  background: var(--accent); color: var(--deep); font-weight: 730;
+}
+#unlock-submit:enabled:hover { background: #ffca95; }
+#unlock-submit:disabled { opacity: .68; cursor: wait; }
+#unlock-status { color: var(--ink); font-size: .92rem; line-height: 1.45; }
+#unlock-status:empty { margin: 0; }
+.gate-notice { margin-top: 1rem; color: var(--accent); line-height: 1.5; }
+#journal-shell { display: flex; flex-direction: column; min-height: 100vh; min-height: 100svh; }
+.journal-actions { display: flex; align-items: center; gap: clamp(.5rem, 3vw, 1.75rem); }
+#journal-logout { padding: .4rem .8rem; min-height: 44px; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: var(--ink); font-size: .85rem; }
+#journal-logout:hover { border-color: var(--accent); }
+@media (max-width: 400px) {
+  #unlock-screen { padding: 14px; }
+  .gate-card { padding: 22px 18px; }
+  .journal-actions .branch { display: none; }
+}

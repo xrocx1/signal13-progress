@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#141b1a">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src blob: data:; connect-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <title>Вход в журнал</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./lock.css">
+  <script defer src="./unlock.js"></script>
+</head>
+<body>
+<main id="unlock-screen" aria-labelledby="gate-title">
+  <section class="gate-card">
+    <div class="gate-kicker"><span class="gate-glyph" aria-hidden="true"></span> Журнал команды</div>
+    <h1 id="gate-title">Вход в журнал<span>.</span></h1>
+    <p class="gate-lead">Введи пароль команды, чтобы посмотреть модели и последние изменения.</p>
+    <form id="unlock-form" method="post">
+      <label class="gate-label" for="unlock-password">Пароль</label>
+      <input id="unlock-password" type="password" autocomplete="current-password" required autocapitalize="none" spellcheck="false">
+      <label class="gate-remember" for="unlock-remember"><input id="unlock-remember" type="checkbox">Запомнить вход на этом устройстве</label>
+      <button id="unlock-submit" type="submit">Открыть журнал <span aria-hidden="true">→</span></button>
+      <p id="unlock-status" role="status" aria-live="polite" aria-atomic="true"></p>
+    </form>
+    <noscript><p class="gate-notice">Для открытия журнала включи JavaScript в браузере.</p></noscript>
+  </section>
+</main>
+<div id="journal-shell" hidden>
+  <a class="skip" href="#collection">К моделям</a>
+  <header class="mast"><div class="wrap mast-inner">
+    <a class="brand" href="#" aria-label="Сигнал 13, на главную"><span class="badge" aria-hidden="true">13</span> Сигнал <b>13</b></a>
+    <div class="journal-actions"><span class="branch"><i aria-hidden="true"></i> signal-unity</span>
+      <button id="journal-logout" type="button" title="Закрыть журнал и забыть вход на этом устройстве">Выйти</button></div>
+  </div></header>
+  <main id="main" class="wrap">
+    <section id="home">
+      <div class="intro"><div class="intro-copy">
+        <div class="eyebrow"><span class="tick"></span> Архив разработки</div>
+        <h1>Журнал моделей<span>.</span></h1>
+        <div class="intro-bottom"><p>Модели «Сигнала 13» в работе и после ревью. Открой карточку, чтобы рассмотреть ракурсы и увидеть, что изменилось.</p>
+          <div class="stamp"><span>Последняя запись</span><strong id="updated">—</strong></div></div></div><div id="spotlight" hidden></div></div>
+      <section id="collection" aria-labelledby="collection-title" tabindex="-1">
+        <div class="section-top"><div><div class="eyebrow"><span class="tick"></span> Полевой каталог</div><h2 id="collection-title">Модели</h2></div>
+          <div class="switch" aria-label="Вид журнала" role="group">
+            <button id="mode-gallery" aria-pressed="true" type="button"><span aria-hidden="true">▦</span> Галерея</button>
+            <button id="mode-feed" aria-pressed="false" type="button"><span aria-hidden="true">≡</span> Лента</button>
+          </div></div>
+        <div class="filters">
+          <label class="find"><span>Поиск</span><input id="query" type="search" placeholder="Название модели" autocomplete="off"></label>
+          <label><span>Категория</span><select id="category"><option value="">Все категории</option></select></label>
+          <label><span>Статус</span><select id="status"><option value="">Все статусы</option></select></label>
+        </div>
+        <div class="counts"><span id="results" aria-live="polite"></span><button type="button" class="plain" id="reset" hidden>Сбросить фильтры</button></div>
+        <div id="entries"></div>
+      </section>
+    </section>
+    <section id="detail" hidden aria-labelledby="model-title"></section>
+  </main>
+  <footer><div class="wrap foot"><span>Сигнал 13 <i>/</i> Журнал производства</span><span>Ветка <b>signal-unity</b></span></div></footer>
+</div>
+</body>
+</html>
