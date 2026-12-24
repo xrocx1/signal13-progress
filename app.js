@@ -3,18 +3,20 @@
   const labels = {merged:"В ветке",review:"На ревью",in_progress:"В работе",blocked:"Заблокировано"};
   const norm = s => String(s || "").trim().toLocaleLowerCase("ru").replace(/ё/g,"е");
   const cmp = (a,b) => a===b ? 0 : a<b ? -1 : 1;
-  const byRecent = (a,b) => cmp(b.updatedAt||"",a.updatedAt||"") || cmp(a.id,b.id);
+  const localParts = s => { const p = new Intl.DateTimeFormat("en-GB",{year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23",timeZone:"Asia/Yekaterinburg"}).formatToParts(new Date(s));return Object.fromEntries(p.filter(x=>x.type!=="literal").map(x=>[x.type,x.value])); };
+  const dateSort = s => { if(!s)return ""; if(/^\d{4}-\d{2}-\d{2}$/.test(s))return s; try{const p=localParts(s);return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}`;}catch{return "";} };
+  const byRecent = (a,b) => cmp(dateSort(b.updatedAt),dateSort(a.updatedAt)) || cmp(a.id,b.id);
   const filtered = (items,q,c,s) => {
     const words = norm(q).split(/\s+/).filter(Boolean);
     return items.filter(m => (!c || m.category===c) && (!s || m.status===s) && words.every(w=>norm([m.id,m.title,m.summary,m.category,m.author,m.statusLabel].join(" ")).includes(w))).sort(byRecent);
   };
-  const makeFeed = models => models.flatMap(m => (m.events?.length ? m.events : [{date:m.updatedAt,text:m.summary}]).map((event,i)=>({m,event,i}))).sort((a,b)=>cmp(b.event.date,a.event.date)||cmp(a.m.id,b.m.id)||a.i-b.i);
+  const makeFeed = models => models.flatMap(m => (m.events?.length ? m.events : [{date:m.updatedAt,text:m.summary}]).map((event,i)=>({m,event,i}))).sort((a,b)=>cmp(dateSort(b.event.date),dateSort(a.event.date))||cmp(a.m.id,b.m.id)||a.i-b.i);
   const plural = (n,one,two,many) => n%10===1 && n%100!==11 ? one : n%10>=2 && n%10<=4 && !(n%100>=12 && n%100<=14) ? two : many;
   const isoDay = s => String(s||"").slice(0,10);
-  const fmt = s => { const day=isoDay(s); if(!/^\d{4}-\d{2}-\d{2}$/.test(day)) return "Без даты"; return new Intl.DateTimeFormat("ru-RU",{day:"2-digit",month:"short",year:"numeric",timeZone:"UTC"}).format(new Date(day+"T12:00:00Z")); };
+  const fmt = s => { if(!s)return "Без даты"; if(/^\d{4}-\d{2}-\d{2}$/.test(s)){const [y,m,d]=s.split('-');return `${d}.${m}.${y} · время неизвестно`;}try{const p=localParts(s);return `${p.day}.${p.month}.${p.year} ${p.hour}:${p.minute}:${p.second} (UTC+5)`;}catch{return "Без даты";} };
   const validImg = (m,src) => typeof src==="string" && src.startsWith("models/"+m.id+"/") && !/(?:^|\/)\.{1,2}(?:\/|$)|[\\%?#:]/.test(src) && /\.(?:webp|png|jpe?g|avif)$/i.test(src);
   const validLink = href => { try { const u=new URL(href); return u.protocol==="https:" && !u.username && !u.password; } catch {return false;}};
-  if(typeof module!=="undefined" && module.exports) module.exports={filtered,makeFeed,plural,isoDay,byRecent,validImg,validLink};
+  if(typeof module!=="undefined" && module.exports) module.exports={filtered,makeFeed,plural,isoDay,byRecent,validImg,validLink,fmt,dateSort};
   if(typeof document==="undefined") return;
   const $=id=>document.getElementById(id);
   const node=(name,cls,value)=>{const el=document.createElement(name);if(cls)el.className=cls;if(value!==undefined)el.textContent=value;return el;};

@@ -5,28 +5,121 @@
   const COOKIE = 's13_journal_remember';
   const TTL = 30 * 24 * 60 * 60;
   const ITERATIONS = 600000;
+  const PART_BYTES = 4 * 1024 * 1024;
+  const MAX_CIPHERTEXT = 128 * 1024 * 1024;
+  // Old deployments may have a much larger inline JSON than new publications.
+  const MAX_MANIFEST = 4 * Math.ceil(MAX_CIPHERTEXT / 3) + 1024;
+  const SHARD_MANIFEST_LIMIT = 16 * 1024;
+  const COMMON = ['format', 'kdf', 'iterations', 'salt', 'iv'];
+  const HEX = /^[0-9a-f]{64}$/;
+  const B64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
   const MIME = {jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp', avif: 'image/avif'};
   const fail = code => { throw new Error(code); };
   const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
 
   function bytes(b64) {
-    if (typeof b64 !== 'string' || b64.length === 0 || b64.length % 4 !== 0) fail('format');
+    if (typeof b64 !== 'string' || b64.length === 0 || b64.length % 4 !== 0 ||
+        !/^[A-Za-z0-9+/]+={0,2}$(?![\s\S])/.test(b64)) fail('format');
+    // Reject noncanonical padding bits as well as whitespace or malformed base64.
+    if ((b64.endsWith('==') && (B64.indexOf(b64[b64.length - 3]) & 15)) ||
+        (b64.endsWith('=') && !b64.endsWith('==') && (B64.indexOf(b64[b64.length - 2]) & 3))) fail('format');
     const raw = atob(b64), out = new Uint8Array(raw.length);
     for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
     return out;
   }
 
+  const exactKeys = (record, keys) => isRecord(record) &&
+    Object.keys(record).length === keys.length && keys.every(k => own(record, k));
+  const sizeOK = n => Number.isSafeInteger(n) && n > 16 && n <= MAX_CIPHERTEXT;
+  const digestOK = d => typeof d === 'string' && d.length === 64 && HEX.test(d);
+  const partName = (digest, i) => `payload-${digest}-${String(i).padStart(3, '0')}.bin`;
+  async function sha256(data) {
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+    return Array.from(hash, b => b.toString(16).padStart(2, '0')).join('');
+  }
+
+  // Bound actual streamed bytes (not only Content-Length, which may be
+  // compressed or absent). Do not ever allocate based on a network header.
+  async function fetchBytes(name, limit) {
+    const response = await fetch(new URL(name, BASE), {cache:'no-store', credentials:'omit', redirect:'error'});
+    if (!response.ok || !response.body) fail('network');
+    const reader = response.body.getReader(), chunks = [];
+    let total = 0;
+    try {
+      while (true) {
+        const {done, value} = await reader.read();
+        if (done) break;
+        total += value.byteLength;
+        if (total > limit) fail('format');
+        chunks.push(value);
+      }
+    } catch (e) {
+      try { await reader.cancel(); } catch (_) { /* Already closed or failed. */ }
+      throw e;
+    } finally { reader.releaseLock(); }
+    const result = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) { result.set(chunk, offset); offset += chunk.byteLength; }
+    return result;
+  }
+
+  function shardLayout(p) {
+    if (!exactKeys(p, [...COMMON, 'ciphertextBytes', 'sha256', 'parts']) ||
+        !sizeOK(p.ciphertextBytes) || !digestOK(p.sha256) || !Array.isArray(p.parts) ||
+        p.parts.length !== Math.ceil(p.ciphertextBytes / PART_BYTES)) fail('format');
+    p.parts.forEach((part, i) => {
+      if (!exactKeys(part, ['name','size','sha256']) ||
+          part.name !== partName(p.sha256, i) ||
+          part.size !== Math.min(PART_BYTES, p.ciphertextBytes - i * PART_BYTES) ||
+          !digestOK(part.sha256)) fail('format');
+    });
+    return p.parts;
+  }
+
+  async function sharded(p) {
+    const parts = shardLayout(p);
+    const data = new Uint8Array(p.ciphertextBytes);
+    let offset = 0;
+    // Each content-addressed file is validated before its bytes can be copied
+    // into the sealed ciphertext for the single, unchanged AES-GCM operation.
+    for (const part of parts) {
+      const current = await fetchBytes(part.name, part.size);
+      if (current.length !== part.size || await sha256(current) !== part.sha256) fail('format');
+      data.set(current, offset);
+      offset += current.length;
+    }
+    if (offset !== data.length || await sha256(data) !== p.sha256) fail('format');
+    return data;
+  }
+
   let source;
   async function fetchEnvelope() {
     if (source) return source;
-    const response = await fetch(new URL('payload.json', BASE), {cache: 'no-store', credentials: 'omit', redirect: 'error'});
-    if (!response.ok) fail('network');
-    const p = await response.json();
-    if (!isRecord(p) || p.format !== 1 || p.kdf !== 'PBKDF2-SHA256' || p.iterations !== ITERATIONS) fail('format');
-    const salt = bytes(p.salt), iv = bytes(p.iv), data = bytes(p.ciphertext);
-    if (salt.length !== 16 || iv.length !== 12 || data.length <= 16) fail('format');
-    source = {salt, iv, data, saltId: p.salt};
+    const raw = await fetchBytes('payload.json', MAX_MANIFEST);
+    const json = new TextDecoder('utf-8', {fatal:true, ignoreBOM:true}).decode(raw);
+    const p = JSON.parse(json);
+    if (!isRecord(p) || p.kdf !== 'PBKDF2-SHA256' || p.iterations !== ITERATIONS) fail('format');
+    // All supported publisher versions emit compact JSON plus an optional LF.
+    // Re-serialization equality also rejects duplicate or ambiguous JSON keys,
+    // extra whitespace and alternate encodings that the builder cannot emit.
+    const canonical = JSON.stringify(p);
+    if (json !== canonical && json !== canonical + '\n') fail('format');
+    if (typeof p.salt !== 'string' || p.salt.length !== 24 ||
+        typeof p.iv !== 'string' || p.iv.length !== 16) fail('format');
+    const salt = bytes(p.salt), iv = bytes(p.iv);
+    if (salt.length !== 16 || iv.length !== 12) fail('format');
+    let data;
+    if (p.format === 1) {
+      if (!exactKeys(p, [...COMMON, 'ciphertext']) || typeof p.ciphertext !== 'string' ||
+          p.ciphertext.length > MAX_MANIFEST) fail('format');
+      data = bytes(p.ciphertext);
+      if (!sizeOK(data.length)) fail('format');
+    } else if (p.format === 2) {
+      if (raw.length > SHARD_MANIFEST_LIMIT) fail('format');
+      data = await sharded(p);
+    } else fail('format');
+    source = {salt, iv, data, saltId:p.salt};
     return source;
   }
 
